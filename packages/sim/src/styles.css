@@ -1,0 +1,54 @@
+* {
+  margin: 0;
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+  background: #000;
+  color: #f0fdf4;
+  font: 13px Inter, system-ui, sans-serif;
+  overflow: hidden;
+}
+#app {
+  position: fixed;
+  inset: 0;
+}
+#hud {
+  position: fixed;
+  left: 18px;
+  top: 16px;
+  z-index: 10;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(4, 12, 8, 0.78);
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  backdrop-filter: blur(14px);
+  font-family: "JetBrains Mono", monospace;
+}
+#hud-title {
+  font: 700 13px "Space Grotesk", sans-serif;
+  letter-spacing: 0.3em;
+  background: linear-gradient(90deg, #fdba74, #22c55e, #86efac);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+#hud-status {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #86efac;
+  letter-spacing: 0.06em;
+}
+#map-panel {
+  position: fixed;
+  right: 18px;
+  top: 16px;
+  width: 320px;
+  height: 260px;
+  z-index: 20;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  box-shadow: 0 20px 60px #000c;
+}

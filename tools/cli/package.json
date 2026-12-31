@@ -1,0 +1,13 @@
+{
+  "name": "@valavayal/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@valavayal/core": "workspace:*",
+    "@valavayal/db": "workspace:*",
+    "tsx": "^4.19.2"
+  }
+}

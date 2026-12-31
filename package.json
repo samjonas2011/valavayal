@@ -1,0 +1,20 @@
+{
+  "name": "valavayal",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "pnpm -r test",
+    "build": "pnpm -r build",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "valavayal": "pnpm --filter @valavayal/cli start",
+    "ml:train": "pnpm --filter @valavayal/cli ml train"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "typescript": "^7.1.2",
+    "vitest": "^2.1.8"
+  },
+  "packageManager": "pnpm@12.31.0"
+}

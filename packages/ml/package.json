@@ -1,0 +1,9 @@
+{
+  "name": "@valavayal/ml",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@valavayal/core": "workspace:*"
+  }
+}

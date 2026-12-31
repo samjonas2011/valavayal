@@ -1,0 +1,24 @@
+{
+  "id": "valavayal.engine",
+  "name": "VALA VAYAL Engine",
+  "version": "0.1.0",
+  "description": "Precision-farming math engine: rectangular plantation matrix, water/NPK accounting, ET₀ season sim, TSP routing, CPM scheduling, ML dry-in-6h classifier.",
+  "entry": "./src/plugin.ts",
+  "browserEntry": "./src/index.browser.ts",
+  "apiVersion": "1.0.0",
+  "capabilities": [
+    "field",
+    "matrix",
+    "water",
+    "operations",
+    "time",
+    "path",
+    "schedule",
+    "ml",
+    "events"
+  ],
+  "schemas": {
+    "events": "1.0.0",
+    "features": "1.0.0"
+  }
+}

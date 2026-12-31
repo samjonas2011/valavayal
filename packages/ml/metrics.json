@@ -1,0 +1,20 @@
+{
+  "model": "rf",
+  "f1": 0.8845401174168297,
+  "features": [
+    "neighbor_theta",
+    "theta_trend",
+    "days_since_rain",
+    "field_capacity",
+    "wilting_point",
+    "soil_volume_m3",
+    "npk_n",
+    "npk_p",
+    "npk_k",
+    "et0_mm",
+    "root_depth_mm"
+  ],
+  "target": "will_be_dry_in_6h",
+  "rows": 1881,
+  "note": "theta excluded from features \u2014 model predicts from indirect signals"
+}
