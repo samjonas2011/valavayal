@@ -1,19 +1,22 @@
+/**
+ * Leaflet polygon picker: click to place vertices, click the first vertex
+ * (or double-click) to close. Returns polygon lng/lat points, area (acres),
+ * bbox dims, centroid.
+ */
+
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { boundsAreaAcres, boundsDimensionsM } from "../terrain/geo.js";
 
-export type PickedBounds = {
-  west: number;
-  south: number;
-  east: number;
-  north: number;
-};
+export type LngLatPt = { lng: number; lat: number };
 
 export type PickerResult = {
-  bounds: PickedBounds;
+  /** polygon vertices in order */
+  points: LngLatPt[];
   areaAcres: number;
   widthM: number;
   heightM: number;
+  bounds: { west: number; south: number; east: number; north: number };
   center: { lng: number; lat: number };
 };
 
@@ -36,59 +39,115 @@ export function createPicker(
     maxZoom: 19,
   }).addTo(map);
 
-  let rect: L.Rectangle | null = null;
-  let start: L.LatLng | null = null;
+  const pts: L.LatLng[] = [];
+  let layer: L.LayerGroup | null = null;
+  let previewLine: L.Polyline | null = null;
 
-  function boundsFromCorners(a: L.LatLng, b: L.LatLng): PickedBounds {
-    return {
-      west: Math.min(a.lng, b.lng),
-      east: Math.max(a.lng, b.lng),
-      south: Math.min(a.lat, b.lat),
-      north: Math.max(a.lat, b.lat),
-    };
+  function redraw() {
+    if (layer) map.removeLayer(layer);
+    layer = L.layerGroup().addTo(map);
+    for (const p of pts) {
+      L.circleMarker(p, {
+        radius: 5,
+        color: "#22c55e",
+        fillColor: "#22c55e",
+        fillOpacity: 1,
+        weight: 2,
+      }).addTo(layer);
+    }
+    if (pts.length >= 3) {
+      L.polygon(pts, { color: "#22c55e", weight: 2, fillOpacity: 0.15 }).addTo(layer);
+    }
+    if (previewLine) {
+      map.removeLayer(previewLine);
+      previewLine = null;
+    }
   }
 
-  map.on("mousedown", (e: L.LeafletMouseEvent) => {
-    start = e.latlng;
-    if (rect) {
-      map.removeLayer(rect);
-      rect = null;
+  function closePolygon() {
+    if (pts.length < 3) return;
+    const points = pts.map((p) => ({ lng: p.lng, lat: p.lat }));
+    const bounds = {
+      west: Math.min(...points.map((p) => p.lng)),
+      east: Math.max(...points.map((p) => p.lng)),
+      south: Math.min(...points.map((p) => p.lat)),
+      north: Math.max(...points.map((p) => p.lat)),
+    };
+    const center = {
+      lng: points.reduce((s, p) => s + p.lng, 0) / points.length,
+      lat: points.reduce((s, p) => s + p.lat, 0) / points.length,
+    };
+    const dims = boundsDimensionsM(bounds);
+    const areaAcres = polygonAreaAcres(points);
+    onPick({
+      points,
+      areaAcres,
+      widthM: dims.widthM,
+      heightM: dims.heightM,
+      bounds,
+      center,
+    });
+    // keep the polygon visible, stop adding
+    pts.length = 0;
+    redraw();
+    if (layer) {
+      L.polygon(points, { color: "#22c55e", weight: 2, fillOpacity: 0.15 }).addTo(layer);
     }
+  }
+
+  map.on("click", (e: L.LeafletMouseEvent) => {
+    if (pts.length >= 3) {
+      // close if clicking near the first vertex
+      const first = map.latLngToContainerPoint(pts[0]!);
+      const click = map.latLngToContainerPoint(e.latlng);
+      if (first.distanceTo(click) < 12) {
+        closePolygon();
+        return;
+      }
+    }
+    pts.push(e.latlng);
+    redraw();
   });
 
   map.on("mousemove", (e: L.LeafletMouseEvent) => {
-    if (!start) return;
-    const b = boundsFromCorners(start, e.latlng);
-    const llb = L.latLngBounds([b.south, b.west], [b.north, b.east]);
-    if (!rect) {
-      rect = L.rectangle(llb, { color: "#22c55e", weight: 2, fillOpacity: 0.15 }).addTo(map);
-    } else {
-      rect.setBounds(llb);
+    if (pts.length === 0) return;
+    if (previewLine) {
+      map.removeLayer(previewLine);
+      previewLine = null;
     }
+    previewLine = L.polyline([...pts, e.latlng], {
+      color: "#86efac",
+      weight: 1,
+      dashArray: "4 4",
+    }).addTo(map);
   });
 
-  map.on("mouseup", (e: L.LeafletMouseEvent) => {
-    if (!start) return;
-    const b = boundsFromCorners(start, e.latlng);
-    start = null;
-
-    const dx = b.east - b.west;
-    const dy = b.north - b.south;
-    if (dx < 1e-5 || dy < 1e-5) return;
-
-    const center = { lng: (b.west + b.east) / 2, lat: (b.south + b.north) / 2 };
-    const dims = boundsDimensionsM(b);
-    onPick({
-      bounds: b,
-      areaAcres: boundsAreaAcres(b),
-      widthM: dims.widthM,
-      heightM: dims.heightM,
-      center,
-    });
+  map.on("dblclick", (e: L.LeafletMouseEvent) => {
+    L.DomEvent.preventDefault(e.originalEvent);
+    closePolygon();
   });
 
   return {
     map,
     destroy: () => map.remove(),
   };
+}
+
+/** Shoelace area of a lng/lat polygon, converted to acres. */
+function polygonAreaAcres(points: LngLatPt[]): number {
+  if (points.length < 3) return 0;
+  const R = 6378137;
+  const lat0 = points.reduce((s, p) => s + p.lat, 0) / points.length;
+  const cos = Math.cos((lat0 * Math.PI) / 180);
+  const xy = points.map((p) => ({
+    x: ((p.lng * Math.PI) / 180) * R * cos,
+    y: ((p.lat * Math.PI) / 180) * R,
+  }));
+  let area = 0;
+  for (let i = 0; i < xy.length; i++) {
+    const a = xy[i]!;
+    const b = xy[(i + 1) % xy.length]!;
+    area += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(area / 2) / 4046.86;
 }

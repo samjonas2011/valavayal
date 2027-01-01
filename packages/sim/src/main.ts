@@ -4,7 +4,7 @@ import { runSimulation, type Simulation } from "./engine.js";
 import { createPicker } from "./map/picker.js";
 import { fetchHeightmap } from "./terrain/gedtm.js";
 import { buildTerrainMesh } from "./terrain/mesh.js";
-import { createOrb } from "./orb.js";
+import { createVazire, type Vazire } from "./vazire.js";
 import "./styles.css";
 
 const app = document.getElementById("app")!;
@@ -45,7 +45,7 @@ document.body.appendChild(mapPanel);
 let sim: Simulation | null = null;
 let terrainMesh: THREE.Mesh | null = null;
 let fieldGroup: THREE.Group | null = null;
-let orb: ReturnType<typeof createOrb> | null = null;
+let vazire: Vazire | null = null;
 let day = 0;
 const moistureMap = new Map<string, number>();
 let plantColorMesh: THREE.InstancedMesh | null = null;
@@ -189,8 +189,9 @@ function startSim(config: Parameters<typeof runSimulation>[0]) {
 
 // initial sim so page isn't blank
 startSim({ acres: 1, crop: "Tomato" });
-orb = createOrb();
-scene.add(orb.group);
+vazire = createVazire();
+scene.add(vazire.group);
+vazire.moveTo(0, 0);
 
 createPicker(mapPanel, undefined, async (res) => {
   statusEl.textContent = `picked ${res.areaAcres.toFixed(2)} ac · fetching terrain…`;
@@ -215,7 +216,7 @@ createPicker(mapPanel, undefined, async (res) => {
       lat: res.center.lat,
       lon: res.center.lng,
     });
-    if (orb) orb.moveTo(0, 0);
+    if (vazire) vazire.moveTo(0, 0);
   } catch (err) {
     statusEl.textContent = "terrain fetch error: " + (err as Error).message;
   }
@@ -250,7 +251,7 @@ function loop() {
     tickTimer = 0;
     tickDay();
   }
-  if (orb) orb.update(dt, t);
+  if (vazire) vazire.update(dt, t);
   controls.update();
   renderer.render(scene, camera);
 }
