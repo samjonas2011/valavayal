@@ -49,14 +49,14 @@ export function createPicker(
     for (const p of pts) {
       L.circleMarker(p, {
         radius: 5,
-        color: "#22c55e",
-        fillColor: "#22c55e",
+        color: "#c0c6ce",
+        fillColor: "#c0c6ce",
         fillOpacity: 1,
         weight: 2,
       }).addTo(layer);
     }
     if (pts.length >= 3) {
-      L.polygon(pts, { color: "#22c55e", weight: 2, fillOpacity: 0.15 }).addTo(layer);
+      L.polygon(pts, { color: "#c0c6ce", weight: 2, fillOpacity: 0.15 }).addTo(layer);
     }
     if (previewLine) {
       map.removeLayer(previewLine);
@@ -91,7 +91,7 @@ export function createPicker(
     pts.length = 0;
     redraw();
     if (layer) {
-      L.polygon(points, { color: "#22c55e", weight: 2, fillOpacity: 0.15 }).addTo(layer);
+      L.polygon(points, { color: "#c0c6ce", weight: 2, fillOpacity: 0.15 }).addTo(layer);
     }
   }
 
@@ -116,7 +116,7 @@ export function createPicker(
       previewLine = null;
     }
     previewLine = L.polyline([...pts, e.latlng], {
-      color: "#86efac",
+      color: "#dde1e7",
       weight: 1,
       dashArray: "4 4",
     }).addTo(map);

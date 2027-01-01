@@ -21,7 +21,7 @@ export function buildTerrainMesh(hm: Heightmap, worldSize: number): THREE.Mesh {
   geo.computeVertexNormals();
 
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x3a5a2e,
+    color: 0x3c4046,
     roughness: 0.95,
     metalness: 0.0,
     flatShading: false,

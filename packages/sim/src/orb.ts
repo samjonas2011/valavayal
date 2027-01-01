@@ -12,8 +12,8 @@ export function createOrb(): Orb {
   const core = new THREE.Mesh(
     new THREE.SphereGeometry(1.0, 24, 24),
     new THREE.MeshStandardMaterial({
-      color: 0x22c55e,
-      emissive: 0x22c55e,
+      color: 0xc0c6ce,
+      emissive: 0xc0c6ce,
       emissiveIntensity: 2.2,
       roughness: 0.2,
       metalness: 0.4,
@@ -24,7 +24,7 @@ export function createOrb(): Orb {
   const glow = new THREE.Mesh(
     new THREE.SphereGeometry(1.8, 16, 16),
     new THREE.MeshBasicMaterial({
-      color: 0x86efac,
+      color: 0xeef1f5,
       transparent: true,
       opacity: 0.18,
       blending: THREE.AdditiveBlending,
@@ -35,7 +35,7 @@ export function createOrb(): Orb {
 
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(1.6, 0.06, 8, 48),
-    new THREE.MeshBasicMaterial({ color: 0xf97316 }),
+    new THREE.MeshBasicMaterial({ color: 0x7f9cc4 }),
   );
   ring.rotation.x = Math.PI / 2;
   group.add(ring);

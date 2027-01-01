@@ -13,11 +13,11 @@ const statusEl = document.getElementById("hud-status")!;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setClearColor(0x020a04);
+renderer.setClearColor(0x000000);
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x020a04, 0.002);
+scene.fog = new THREE.FogExp2(0x000000, 0.002);
 
 const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 4000);
 camera.position.set(40, 42, 55);
@@ -30,11 +30,11 @@ controls.minDistance = 8;
 controls.maxDistance = 300;
 controls.target.set(0, 0, 0);
 
-scene.add(new THREE.AmbientLight(0xffe8c0, 0.55));
-const sun = new THREE.DirectionalLight(0xfff5e0, 1.3);
+scene.add(new THREE.AmbientLight(0xe8ecf2, 0.55));
+const sun = new THREE.DirectionalLight(0xf5f7fa, 1.3);
 sun.position.set(60, 100, 40);
 scene.add(sun);
-const fill = new THREE.DirectionalLight(0x22c55e, 0.35);
+const fill = new THREE.DirectionalLight(0xc0c6ce, 0.35);
 fill.position.set(-60, 30, -40);
 scene.add(fill);
 
@@ -129,9 +129,9 @@ function buildField(sim: Simulation) {
     plantColorCells = plantCellsList;
     fieldGroup.add(plantMesh);
   }
-  const bufferMesh = makeInstanced(bufferCellsList, 0x0a1f0e, 0.25);
+  const bufferMesh = makeInstanced(bufferCellsList, 0x15171a, 0.25);
   if (bufferMesh) fieldGroup.add(bufferMesh);
-  const pestMesh = makeInstanced(pestCellsList, 0xf97316, 0.65);
+  const pestMesh = makeInstanced(pestCellsList, 0x7f9cc4, 0.65);
   if (pestMesh) fieldGroup.add(pestMesh);
 
   const gridPts: THREE.Vector3[] = [];
@@ -145,7 +145,7 @@ function buildField(sim: Simulation) {
   }
   const gridLines = new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints(gridPts),
-    new THREE.LineBasicMaterial({ color: 0x14532d, transparent: true, opacity: 0.4 }),
+    new THREE.LineBasicMaterial({ color: 0x3a3f46, transparent: true, opacity: 0.4 }),
   );
   fieldGroup.add(gridLines);
 
@@ -155,8 +155,8 @@ function buildField(sim: Simulation) {
 
 function updatePlantColors() {
   if (!plantColorMesh || !sim) return;
-  const cDry = new THREE.Color(0xf97316);
-  const cWet = new THREE.Color(0x22c55e);
+  const cDry = new THREE.Color(0xf4f6f8);
+  const cWet = new THREE.Color(0x4a515c);
   for (let i = 0; i < plantColorCells.length; i++) {
     const cell = plantColorCells[i]!;
     const theta = moistureMap.get(`${cell.r},${cell.c}`) ?? 0.3;

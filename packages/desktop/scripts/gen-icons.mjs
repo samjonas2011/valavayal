@@ -28,9 +28,10 @@ function png(size) {
     for (let x = 0; x < size; x++) {
       const p = row + 1 + x * 4;
       const inRing = Math.hypot(x - size / 2, y - size / 2) < size * 0.42;
-      raw[p] = inRing ? 0x22 : 0x04;
-      raw[p + 1] = inRing ? 0xc5 : 0x12;
-      raw[p + 2] = inRing ? 0x5e : 0x08;
+      const shade = Math.round(240 - (120 * (x + y)) / (2 * size));
+      raw[p] = inRing ? shade : 0x00;
+      raw[p + 1] = inRing ? shade + 4 : 0x00;
+      raw[p + 2] = inRing ? shade + 10 : 0x00;
       raw[p + 3] = 0xff;
     }
   }

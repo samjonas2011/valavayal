@@ -25,8 +25,8 @@ const MAX_SPEED = 14;
 const SILVER = 0xdfe6ee;
 const STEEL = 0x8e9baa;
 const SHADOW = 0x343d4a;
-const EMERALD = 0x22c55e;
-const AMBER = 0xf97316;
+const EMERALD = 0xc0c6ce;
+const AMBER = 0x7f9cc4;
 
 /** Faceted metal with a cold rim light, so edges glow while faces stay dark. */
 function metal(color: number, rim: number, roughness = 0.24) {
