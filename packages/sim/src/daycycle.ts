@@ -1,29 +1,23 @@
 /**
- * Sim clock. One full day/night cycle = 15 real minutes.
+ * Sim clock. One full day/night cycle = `secondsPerDay` real seconds.
  * phase 0..1 (0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset).
- * Auto-advances the sim `day` at each wrap. Fast-forward jumps to next day.
+ * Auto-advances the sim `day` at each wrap. Fast-forward jumps to next day
+ * but keeps the current time-of-day.
  */
 
 export type DayCycle = {
-  /** 0..1 time of day */
   phase: () => number;
-  /** integer sim day */
   day: () => number;
-  /** advance by dt seconds (auto) */
   update: (dt: number) => void;
-  /** skip to next day immediately */
   fastForward: () => void;
-  /** pause/resume */
   paused: boolean;
   togglePause: () => void;
-  /** set a fixed seconds-per-day (default 900 = 15 min) */
   secondsPerDay: number;
-  /** called when a sim day ends */
   onDay: (day: number) => void;
 };
 
-export function createDayCycle(secondsPerDay = 900): DayCycle {
-  let phase = 0.25; // start at sunrise
+export function createDayCycle(secondsPerDay = 300): DayCycle {
+  let phase = 0.25;
   let day = 1;
   let acc = 0;
 
@@ -44,8 +38,6 @@ export function createDayCycle(secondsPerDay = 900): DayCycle {
     },
     fastForward: () => {
       day++;
-      acc = 0;
-      phase = 0.25;
       c.onDay(day);
     },
     togglePause: () => {
@@ -56,7 +48,6 @@ export function createDayCycle(secondsPerDay = 900): DayCycle {
   return c;
 }
 
-/** format phase → HH:MM */
 export function phaseToClock(p: number): string {
   const hours = (p * 24) % 24;
   const h = Math.floor(hours);

@@ -40,17 +40,34 @@ export function createSky(scene: THREE.Scene, sun: THREE.DirectionalLight): Sky 
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   scene.add(skyMesh);
 
-  // sun disc sprite
+  // round soft sun — radial gradient sprite
+  const sunCanvas = document.createElement("canvas");
+  sunCanvas.width = sunCanvas.height = 256;
+  const sctx = sunCanvas.getContext("2d")!;
+  const grad = sctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grad.addColorStop(0.0, "rgba(255, 252, 235, 1.0)");
+  grad.addColorStop(0.18, "rgba(255, 246, 200, 1.0)");
+  grad.addColorStop(0.42, "rgba(255, 224, 150, 0.55)");
+  grad.addColorStop(0.72, "rgba(255, 200, 110, 0.18)");
+  grad.addColorStop(1.0, "rgba(255, 190, 90, 0.0)");
+  sctx.fillStyle = grad;
+  sctx.fillRect(0, 0, 256, 256);
+  const sunTex = new THREE.CanvasTexture(sunCanvas);
+  sunTex.colorSpace = THREE.SRGBColorSpace;
+
   const sunSprite = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      color: 0xfff2cc,
+      map: sunTex,
       transparent: true,
-      opacity: 0.9,
+      opacity: 1,
       depthWrite: false,
+      depthTest: false, // always visible, even behind terrain edges
       blending: THREE.AdditiveBlending,
+      color: 0xffffff,
     }),
   );
-  sunSprite.scale.setScalar(80);
+  sunSprite.scale.setScalar(220);
+  sunSprite.renderOrder = 5;
   scene.add(sunSprite);
 
   // colors
@@ -104,6 +121,7 @@ export function createSky(scene: THREE.Scene, sun: THREE.DirectionalLight): Sky 
       skyMat.dispose();
       scene.remove(skyMesh);
       sunSprite.material.dispose();
+      sunTex.dispose();
       scene.remove(sunSprite);
     },
   };

@@ -26,6 +26,10 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setClearColor(0x020a04);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 app.appendChild(renderer.domElement);
 
 // ── scene + camera ──
@@ -39,37 +43,45 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.minPolarAngle = 0.08;
-controls.maxPolarAngle = Math.PI / 2 - 0.04; // never below the ground
+controls.maxPolarAngle = Math.PI / 2 - 0.04;
 controls.minDistance = 10;
 controls.maxDistance = 180;
 controls.target.set(0, 0, 0);
 
 // ── lights ──
-scene.add(new THREE.AmbientLight(0xffe8c0, 0.55));
-const sun = new THREE.DirectionalLight(0xfff5e0, 1.3);
-sun.position.set(60, 100, 40);
-scene.add(sun);
-const fill = new THREE.DirectionalLight(0x22c55e, 0.35);
-fill.position.set(-60, 30, -40);
-scene.add(fill);
+scene.add(new THREE.HemisphereLight(0xbfe3ff, 0x2a3a1e, 0.55));
 
-// ── sky (day/night) ──
+const sun = new THREE.DirectionalLight(0xfff5e0, 1.5);
+sun.position.set(60, 100, 40);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 300;
+sun.shadow.camera.left = -110;
+sun.shadow.camera.right = 110;
+sun.shadow.camera.top = 110;
+sun.shadow.camera.bottom = -110;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
+scene.add(sun);
+
+const rim = new THREE.DirectionalLight(0x6fa8ff, 0.45);
+rim.position.set(-70, 40, -80);
+scene.add(rim);
+
 let sky: Sky | null = createSky(scene, sun);
 
-// ── ground (so the field isn't floating) ──
 const ground = createGround(1600, -1.5);
 scene.add(ground.mesh);
 
-// ── day cycle: 15 real minutes per sim day ──
-const SECONDS_PER_DAY = 900;
+// 5 minutes per sim day
+const SECONDS_PER_DAY = 300;
 let cycle: DayCycle = createDayCycle(SECONDS_PER_DAY);
 
-// ── map panel (hidden until Dynamic) ──
 const mapPanel = document.createElement("div");
 mapPanel.id = "map-panel";
 document.body.appendChild(mapPanel);
 
-// ── sim state ──
 let sim: Simulation | null = null;
 let terrainMesh: THREE.Mesh | null = null;
 let fieldGroup: THREE.Group | null = null;
@@ -79,8 +91,7 @@ let plantInstances: PlantInstance[] = [];
 let soilField: SoilField | null = null;
 const moistureMap = new Map<string, number>();
 
-// ── camera leash ──
-const LEASH = 95;
+const LEASH = 110;
 function clampView() {
   const tgt = controls.target;
   const d = Math.hypot(tgt.x, tgt.z);
@@ -92,7 +103,6 @@ function clampView() {
   camera.position.y = Math.max(2.5, camera.position.y);
 }
 
-// ── helpers ──
 function clearField() {
   if (plantField) {
     plantField.dispose();
@@ -121,7 +131,7 @@ function buildField(sim: Simulation) {
   clearField();
   fieldGroup = new THREE.Group();
 
-  const worldMax = 80;
+  const worldMax = 160;
   const scale = worldMax / Math.max(sim.field.widthM, sim.field.heightM);
   const worldW = sim.field.widthM * scale;
   const worldH = sim.field.heightM * scale;
@@ -132,7 +142,7 @@ function buildField(sim: Simulation) {
   const xOf = (c: number) => -worldW / 2 + (c + 0.5) * cellW;
   const zOf = (r: number) => worldH / 2 - (r + 0.5) * cellH;
 
-  soilField = createSoilField(rows, cols, worldW, worldH);
+  soilField = createSoilField(rows, cols, worldW, worldH, sim.matrix.inside);
   fieldGroup.add(soilField.mesh);
 
   const plantCellsList: { r: number; c: number }[] = [];
@@ -184,7 +194,7 @@ function buildField(sim: Simulation) {
       x: xOf(cell.c),
       z: zOf(cell.r),
     }));
-    plantField = createPlantField(plantInstances, cellW, cellH);
+    plantField = createPlantField(plantInstances, cellW, cellH, sim.field.crop.name);
     plantField.mesh.scale.set(cellW * 0.8, 1, cellH * 0.8);
     fieldGroup.add(plantField.mesh);
   }
@@ -265,18 +275,15 @@ function startSim(config: Parameters<typeof runSimulation>[0], mask?: boolean[][
     `grid ${sim.field.gridRows}×${sim.field.gridCols} · ${config.acres.toFixed(2)} ac · ${sim.plants.length} plant cells`;
 }
 
-// ── initial sim ──
 startSim({ acres: 1, crop: "Tomato" });
 vazire = createVazire();
 scene.add(vazire.group);
 vazire.moveTo(0, 0);
 
-// ── VAZIRE panel ──
 vazirePanel();
 vazireSay("VALA VAYAL online. I am VAZIRE — your farm's minister.", "praise");
 vazireSay("Choose your land to begin.", "info");
 
-// ── land flow ──
 async function handleLand(poly: Polygon) {
   vazireSay(`Reading terrain for ${poly.areaAcres.toFixed(2)} ac…`, "info");
   statusEl.textContent = `land ${poly.areaAcres.toFixed(2)} ac · fetching terrain…`;
@@ -291,6 +298,8 @@ async function handleLand(poly: Polygon) {
       (terrainMesh.material as THREE.Material).dispose();
     }
     terrainMesh = buildTerrainMesh(hm, 160);
+    terrainMesh.receiveShadow = true;
+    terrainMesh.castShadow = false;
     scene.add(terrainMesh);
 
     vazireSay("Fetching 90 days of weather…", "info");
@@ -344,13 +353,11 @@ async function handleLand(poly: Polygon) {
   }
 }
 
-// ── picker (hidden until Dynamic) ──
 const picker = createPicker(mapPanel, undefined, async (poly) => {
   await handleLand(poly);
 });
 picker.hide();
 
-// ── bottom dock ──
 createDock({
   onLand: (res: LandResult) => {
     if (res.polygon) {
@@ -373,7 +380,6 @@ createDock({
   },
 });
 
-// ── live loop ──
 const clock = new THREE.Clock();
 let t = 0;
 

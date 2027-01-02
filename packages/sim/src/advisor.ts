@@ -1,6 +1,5 @@
 /**
- * VAZIRE advisor: given a drawn polygon + real 90-day weather, produce a plan:
- * crop ranking, arrangement, route preview, irrigation summary, projected savings.
+ * VAZIRE advisor: crop ranking (fit-aware), arrangement, routes, irrigation, savings.
  */
 
 import {
@@ -25,7 +24,7 @@ export type CropAdvice = {
   seasonalWaterL: number;
   seasonSupplyL: number;
   stressRatio: number;
-  verdict: "suitable" | "marginal" | "too water-heavy";
+  verdict: "suitable" | "marginal" | "too water-heavy" | "doesn't-fit";
   reason: string;
   gridRows: number;
   gridCols: number;
@@ -46,12 +45,10 @@ export type Plan = {
     fertPct: number;
     pesticidePct: number;
   };
-  /** precomputed mask for the chosen crop's grid */
   mask: boolean[][];
 };
 
 function et0Sum(weather: DailyWeather[], lat: number): number {
-  // Hargreaves per day — same as core time.ts but local (avoids importing internal helper)
   let sum = 0;
   for (const w of weather) {
     const doy =
@@ -97,22 +94,37 @@ export function advise(polygon: Polygon, weather: DailyWeather[], cropOverride?:
   const rain = weather.reduce((s, w) => s + w.rainMm, 0);
   const seasonSupplyL = Math.max(1, (et0 - rain) * areaM2);
 
-  // ── crop ranking ──
+  // ── crop ranking (fit-aware) ──
   const ranking: CropAdvice[] = [];
   for (const [name, spec] of Object.entries(CROPS)) {
     const seasonalWaterL = spec.waterNeedMm * areaM2;
     const stressRatio = seasonalWaterL / seasonSupplyL;
-    const verdict: CropAdvice["verdict"] =
-      stressRatio <= 1.0 ? "suitable" : stressRatio <= 2.0 ? "marginal" : "too water-heavy";
-    const f = buildField({ acres: polygon.areaAcres, crop: name, widthM: polygon.widthM, heightM: polygon.heightM, lat, lon });
+    const f = buildField({
+      acres: polygon.areaAcres,
+      crop: name,
+      widthM: polygon.widthM,
+      heightM: polygon.heightM,
+      lat,
+      lon,
+    });
+    const cells = f.gridRows * f.gridCols;
+    const fits = cells >= 50;
+    const verdict: CropAdvice["verdict"] = !fits
+      ? "doesn't-fit"
+      : stressRatio <= 1.0
+        ? "suitable"
+        : stressRatio <= 2.0
+          ? "marginal"
+          : "too water-heavy";
     ranking.push({
       crop: name,
       seasonalWaterL,
       seasonSupplyL,
       stressRatio,
       verdict,
-      reason:
-        verdict === "suitable"
+      reason: !fits
+        ? `spacing too wide — only ${cells} cells fit`
+        : verdict === "suitable"
           ? `fits the season's water (${(stressRatio * 100).toFixed(0)}% of supply)`
           : verdict === "marginal"
             ? `needs ${(stressRatio * 100).toFixed(0)}% of season supply`
@@ -121,10 +133,20 @@ export function advise(polygon: Polygon, weather: DailyWeather[], cropOverride?:
       gridCols: f.gridCols,
     });
   }
-  ranking.sort((a, b) => a.stressRatio - b.stressRatio);
 
-  const chosen = cropOverride && CROPS[cropOverride] ? cropOverride : ranking[0]!.crop;
-  const chosenAdvice = ranking.find((r) => r.crop === chosen)!;
+  // fitting crops first (by stress), then the rest
+  ranking.sort((a, b) => {
+    const fa = a.verdict === "doesn't-fit" ? 1 : 0;
+    const fb = b.verdict === "doesn't-fit" ? 1 : 0;
+    if (fa !== fb) return fa - fb;
+    return a.stressRatio - b.stressRatio;
+  });
+
+  const fitting = ranking.filter((r) => r.verdict !== "doesn't-fit");
+  const chosen =
+    cropOverride && CROPS[cropOverride] && fitting.some((r) => r.crop === cropOverride)
+      ? cropOverride
+      : (fitting[0]?.crop ?? ranking[0]!.crop);
 
   // ── field + masked matrix ──
   const field = buildField({
@@ -148,7 +170,6 @@ export function advise(polygon: Polygon, weather: DailyWeather[], cropOverride?:
   const pestZones = pestZoneCells(matrix).length;
   const buffers = matrix.rows * matrix.cols - plants.length - pestZones;
 
-  // ── moisture (alternating dry/wet pattern, same as the sim) ──
   const moisture = plants.map((p, i) => ({
     r: p.r,
     c: p.c,
@@ -168,15 +189,11 @@ export function advise(polygon: Polygon, weather: DailyWeather[], cropOverride?:
     pesticide: routeSavings(pestPoints, matrix),
   };
 
-  // ── irrigation summary from the season sim (short window) ──
   let irrigation = { dryCells: result.water.flaggedCells.length, litres: ops.irrigate.smart };
   if (weather.length > 0) {
     try {
       const sim = simulateSeason({ field, matrix, moisture, days: weather.slice(-7) });
-      irrigation = {
-        dryCells: result.water.flaggedCells.length,
-        litres: sim.simulatedIrrigationL,
-      };
+      irrigation = { dryCells: result.water.flaggedCells.length, litres: sim.simulatedIrrigationL };
     } catch {
       /* keep fallback */
     }

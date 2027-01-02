@@ -46,5 +46,6 @@ export function buildTerrainMesh(hm: Heightmap, worldSize: number): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = 0;
+  mesh.receiveShadow = true;
   return mesh;
 }

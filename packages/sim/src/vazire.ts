@@ -512,6 +512,12 @@ export function createVazire(): Vazire {
   let clock = 0;
   let disposed = false;
 
+    // cast shadows from all VAZIRE meshes
+  group.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.castShadow = true;
+  });
+
+
   return {
     group,
     moveTo: (x, z) => target.set(x, z),
