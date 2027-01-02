@@ -1,7 +1,13 @@
+/**
+ * Engine bridge: runs @valavayal/core in the browser.
+ * Pure TS — no Node APIs — so it runs identically in the tab.
+ */
+
 import {
   buildField,
   defaultMatrix,
   setPestZone,
+  setMask,
   plantCells,
   pestZoneCells,
   runDecision,
@@ -9,7 +15,6 @@ import {
   routeSavings,
   cpmSchedule,
   type Field,
-  type FieldConfig,
   type Matrix,
   type CellMoisture,
   type WaterReport,
@@ -55,22 +60,28 @@ function makeMoisture(plants: Cell[]): CellMoisture[] {
   }));
 }
 
-export function runSimulation(config: SimulationConfig): Simulation {
-  const fcfg: FieldConfig = { acres: config.acres, crop: config.crop };
-  if (config.widthM !== undefined) fcfg.widthM = config.widthM;
-  if (config.heightM !== undefined) fcfg.heightM = config.heightM;
-  if (config.gridRows !== undefined) fcfg.gridRows = config.gridRows;
-  if (config.gridCols !== undefined) fcfg.gridCols = config.gridCols;
-  if (config.lat !== undefined) fcfg.lat = config.lat;
-  if (config.lon !== undefined) fcfg.lon = config.lon;
+export function runSimulation(config: SimulationConfig, mask?: boolean[][]): Simulation {
+  const field = buildField({
+    acres: config.acres,
+    crop: config.crop,
+    ...(config.widthM !== undefined ? { widthM: config.widthM } : {}),
+    ...(config.heightM !== undefined ? { heightM: config.heightM } : {}),
+    ...(config.gridRows !== undefined ? { gridRows: config.gridRows } : {}),
+    ...(config.gridCols !== undefined ? { gridCols: config.gridCols } : {}),
+    ...(config.lat !== undefined ? { lat: config.lat } : {}),
+    ...(config.lon !== undefined ? { lon: config.lon } : {}),
+  });
 
-  const field = buildField(fcfg);
   const base = defaultMatrix(field.gridRows, field.gridCols);
-  const r0 = Math.floor(field.gridRows * 0.4);
-  const r1 = Math.floor(field.gridRows * 0.6);
-  const c0 = Math.floor(field.gridCols * 0.4);
-  const c1 = Math.floor(field.gridCols * 0.6);
-  const matrix = setPestZone(base, r0, c0, r1, c1);
+  const masked = mask ? setMask(base, mask) : base;
+  const matrix = setPestZone(
+    masked,
+    Math.floor(field.gridRows * 0.4),
+    Math.floor(field.gridCols * 0.4),
+    Math.floor(field.gridRows * 0.6),
+    Math.floor(field.gridCols * 0.6),
+  );
+
   const plants = plantCells(matrix);
   const moisture = makeMoisture(plants);
 

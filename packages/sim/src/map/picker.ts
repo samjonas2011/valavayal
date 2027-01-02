@@ -16,12 +16,10 @@ export function createPicker(
     preferCanvas: true,
   }).setView([initial.lat, initial.lng], initial.zoom);
 
-  // agricultural satellite
   L.tileLayer(
     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     { maxZoom: 20, attribution: "" },
   ).addTo(map);
-  // subtle labels + roads on top
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     opacity: 0.25,
@@ -29,19 +27,16 @@ export function createPicker(
 
   container.style.position = "relative";
 
-  // ── hint ──
   const hint = document.createElement("div");
   hint.className = "pk-hint";
   hint.textContent = "Click to add points (≥3) · click first point / double-click / Enter to finalise";
   container.appendChild(hint);
 
-  // ── live readout ──
   const readout = document.createElement("div");
   readout.className = "pk-readout";
   readout.textContent = "0 points";
   container.appendChild(readout);
 
-  // ── finalise button ──
   const finishBtn = document.createElement("button");
   finishBtn.className = "pk-finish";
   finishBtn.textContent = "✓ Finalise land";
@@ -49,11 +44,11 @@ export function createPicker(
   container.appendChild(finishBtn);
 
   const pts: L.LatLng[] = [];
-  let layer: L.LayerGroup | null = null;
+  let layer: L.LayerGroup = L.layerGroup().addTo(map);
   let preview: L.Polyline | null = null;
 
   function redraw() {
-    if (layer) map.removeLayer(layer);
+    map.removeLayer(layer);
     layer = L.layerGroup().addTo(map);
     pts.forEach((p, i) => {
       L.circleMarker(p, {
@@ -90,9 +85,7 @@ export function createPicker(
     onPick(poly);
     pts.length = 0;
     redraw();
-    if (layer) {
-      L.polygon(points, { color: "#22c55e", weight: 2, fillOpacity: 0.18 }).addTo(layer);
-    }
+    L.polygon(points, { color: "#22c55e", weight: 2, fillOpacity: 0.18 }).addTo(layer);
     hide();
   }
 
