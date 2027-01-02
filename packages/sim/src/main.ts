@@ -5,19 +5,32 @@ import { createPicker } from "./map/picker.js";
 import { fetchHeightmap } from "./terrain/gedtm.js";
 import { buildTerrainMesh } from "./terrain/mesh.js";
 import { createVazire, type Vazire } from "./vazire.js";
+import { createPlantField, type PlantField, type PlantInstance } from "./plants.js";
+import { fetchWeatherBrowser } from "./weather.js";
+import { advise, type Plan } from "./advisor.js";
+import { showPlanCard } from "./ui.js";
+import { createDock, type LandResult } from "./dock.js";
+import { vazireSay, vazirePanel } from "./vazire-ui.js";
+import { createSoilField, type SoilField } from "./shaders/soil.js";
+import { createSky, type Sky } from "./sky.js";
+import { createDayCycle, phaseToClock, type DayCycle } from "./daycycle.js";
+import { createGround } from "./ground.js";
+import type { Polygon } from "./polygon.js";
 import "./styles.css";
 
 const app = document.getElementById("app")!;
 const statusEl = document.getElementById("hud-status")!;
 
+// ── renderer ──
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setClearColor(0x000000);
+renderer.setClearColor(0x020a04);
 app.appendChild(renderer.domElement);
 
+// ── scene + camera ──
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x000000, 0.002);
+scene.fog = new THREE.FogExp2(0x020a04, 0.002);
 
 const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 4000);
 camera.position.set(40, 42, 55);
@@ -25,37 +38,75 @@ camera.position.set(40, 42, 55);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.maxPolarAngle = Math.PI / 2.05;
-controls.minDistance = 8;
-controls.maxDistance = 300;
+controls.minPolarAngle = 0.08;
+controls.maxPolarAngle = Math.PI / 2 - 0.04; // never below the ground
+controls.minDistance = 10;
+controls.maxDistance = 180;
 controls.target.set(0, 0, 0);
 
-scene.add(new THREE.AmbientLight(0xe8ecf2, 0.55));
-const sun = new THREE.DirectionalLight(0xf5f7fa, 1.3);
+// ── lights ──
+scene.add(new THREE.AmbientLight(0xffe8c0, 0.55));
+const sun = new THREE.DirectionalLight(0xfff5e0, 1.3);
 sun.position.set(60, 100, 40);
 scene.add(sun);
-const fill = new THREE.DirectionalLight(0xc0c6ce, 0.35);
+const fill = new THREE.DirectionalLight(0x22c55e, 0.35);
 fill.position.set(-60, 30, -40);
 scene.add(fill);
 
+// ── sky (day/night) ──
+let sky: Sky | null = createSky(scene, sun);
+
+// ── ground (so the field isn't floating) ──
+const ground = createGround(1600, -1.5);
+scene.add(ground.mesh);
+
+// ── day cycle: 15 real minutes per sim day ──
+const SECONDS_PER_DAY = 900;
+let cycle: DayCycle = createDayCycle(SECONDS_PER_DAY);
+
+// ── map panel (hidden until Dynamic) ──
 const mapPanel = document.createElement("div");
 mapPanel.id = "map-panel";
 document.body.appendChild(mapPanel);
 
+// ── sim state ──
 let sim: Simulation | null = null;
 let terrainMesh: THREE.Mesh | null = null;
 let fieldGroup: THREE.Group | null = null;
 let vazire: Vazire | null = null;
-let day = 0;
+let plantField: PlantField | null = null;
+let plantInstances: PlantInstance[] = [];
+let soilField: SoilField | null = null;
 const moistureMap = new Map<string, number>();
-let plantColorMesh: THREE.InstancedMesh | null = null;
-let plantColorCells: { r: number; c: number }[] = [];
 
+// ── camera leash ──
+const LEASH = 95;
+function clampView() {
+  const tgt = controls.target;
+  const d = Math.hypot(tgt.x, tgt.z);
+  if (d > LEASH) {
+    tgt.x = (tgt.x / d) * LEASH;
+    tgt.z = (tgt.z / d) * LEASH;
+  }
+  tgt.y = Math.max(0, Math.min(8, tgt.y));
+  camera.position.y = Math.max(2.5, camera.position.y);
+}
+
+// ── helpers ──
 function clearField() {
+  if (plantField) {
+    plantField.dispose();
+    plantField = null;
+  }
+  if (soilField) {
+    soilField.dispose();
+    soilField = null;
+  }
+  plantInstances = [];
   if (fieldGroup) {
     scene.remove(fieldGroup);
     fieldGroup.traverse((o) => {
-      if (o instanceof THREE.Mesh || o instanceof THREE.InstancedMesh) {
+      if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
         const m = o.material;
         if (Array.isArray(m)) m.forEach((x) => x.dispose());
@@ -64,15 +115,13 @@ function clearField() {
     });
     fieldGroup = null;
   }
-  plantColorMesh = null;
-  plantColorCells = [];
 }
 
 function buildField(sim: Simulation) {
   clearField();
   fieldGroup = new THREE.Group();
 
-  const worldMax = 60;
+  const worldMax = 80;
   const scale = worldMax / Math.max(sim.field.widthM, sim.field.heightM);
   const worldW = sim.field.widthM * scale;
   const worldH = sim.field.heightM * scale;
@@ -83,8 +132,8 @@ function buildField(sim: Simulation) {
   const xOf = (c: number) => -worldW / 2 + (c + 0.5) * cellW;
   const zOf = (r: number) => worldH / 2 - (r + 0.5) * cellH;
 
-  const dummy = new THREE.Object3D();
-  const planeGeo = new THREE.PlaneGeometry(1, 1);
+  soilField = createSoilField(rows, cols, worldW, worldH);
+  fieldGroup.add(soilField.mesh);
 
   const plantCellsList: { r: number; c: number }[] = [];
   const bufferCellsList: { r: number; c: number }[] = [];
@@ -92,11 +141,15 @@ function buildField(sim: Simulation) {
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
+      if (!sim.matrix.inside[r]?.[c]) continue;
       if (sim.matrix.data[r]![c] === 1) plantCellsList.push({ r, c });
       else if (sim.matrix.pest[r]![c]) pestCellsList.push({ r, c });
       else bufferCellsList.push({ r, c });
     }
   }
+
+  const dummy = new THREE.Object3D();
+  const planeGeo = new THREE.PlaneGeometry(1, 1);
 
   function makeInstanced(list: { r: number; c: number }[], color: number, opacity: number) {
     if (list.length === 0) return null;
@@ -119,20 +172,22 @@ function buildField(sim: Simulation) {
     return inst;
   }
 
-  const plantMesh = makeInstanced(plantCellsList, 0xffffff, 0.45);
-  if (plantMesh) {
-    plantMesh.instanceColor = new THREE.InstancedBufferAttribute(
-      new Float32Array(plantCellsList.length * 3),
-      3,
-    );
-    plantColorMesh = plantMesh;
-    plantColorCells = plantCellsList;
-    fieldGroup.add(plantMesh);
-  }
-  const bufferMesh = makeInstanced(bufferCellsList, 0x15171a, 0.25);
+  const bufferMesh = makeInstanced(bufferCellsList, 0x0a1f0e, 0.25);
   if (bufferMesh) fieldGroup.add(bufferMesh);
-  const pestMesh = makeInstanced(pestCellsList, 0x7f9cc4, 0.65);
+  const pestMesh = makeInstanced(pestCellsList, 0xf97316, 0.65);
   if (pestMesh) fieldGroup.add(pestMesh);
+
+  if (plantCellsList.length > 0) {
+    plantInstances = plantCellsList.map((cell) => ({
+      r: cell.r,
+      c: cell.c,
+      x: xOf(cell.c),
+      z: zOf(cell.r),
+    }));
+    plantField = createPlantField(plantInstances, cellW, cellH);
+    plantField.mesh.scale.set(cellW * 0.8, 1, cellH * 0.8);
+    fieldGroup.add(plantField.mesh);
+  }
 
   const gridPts: THREE.Vector3[] = [];
   for (let i = 0; i <= rows; i++) {
@@ -145,7 +200,7 @@ function buildField(sim: Simulation) {
   }
   const gridLines = new THREE.LineSegments(
     new THREE.BufferGeometry().setFromPoints(gridPts),
-    new THREE.LineBasicMaterial({ color: 0x3a3f46, transparent: true, opacity: 0.4 }),
+    new THREE.LineBasicMaterial({ color: 0x14532d, transparent: true, opacity: 0.35 }),
   );
   fieldGroup.add(gridLines);
 
@@ -154,17 +209,14 @@ function buildField(sim: Simulation) {
 }
 
 function updatePlantColors() {
-  if (!plantColorMesh || !sim) return;
-  const cDry = new THREE.Color(0xf4f6f8);
-  const cWet = new THREE.Color(0x4a515c);
-  for (let i = 0; i < plantColorCells.length; i++) {
-    const cell = plantColorCells[i]!;
+  if (!plantField || !sim) return;
+  for (let i = 0; i < plantInstances.length; i++) {
+    const cell = plantInstances[i]!;
     const theta = moistureMap.get(`${cell.r},${cell.c}`) ?? 0.3;
-    const t = Math.max(0, Math.min(1, (theta - 0.18) / (0.4 - 0.18)));
-    const col = cDry.clone().lerp(cWet, t);
-    plantColorMesh.setColorAt(i, col);
+    const wet = Math.max(0, Math.min(1, (theta - 0.12) / 0.32));
+    plantField.setColor(i, wet);
+    if (soilField) soilField.setTheta(cell.r, cell.c, theta);
   }
-  if (plantColorMesh.instanceColor) plantColorMesh.instanceColor.needsUpdate = true;
 }
 
 function avgTheta(): number {
@@ -177,26 +229,60 @@ function avgTheta(): number {
   return n > 0 ? s / n : 0;
 }
 
-function startSim(config: Parameters<typeof runSimulation>[0]) {
-  sim = runSimulation(config);
+function onSimDay(newDay: number) {
+  if (!sim) return;
+  let dry = 0;
+  for (let r = 0; r < sim.matrix.rows; r++) {
+    for (let c = 0; c < sim.matrix.cols; c++) {
+      if (!sim.matrix.inside[r]?.[c]) continue;
+      if (sim.matrix.data[r]![c] !== 1) continue;
+      const key = `${r},${c}`;
+      const theta = Math.max(0.05, (moistureMap.get(key) ?? 0.3) - 0.008);
+      moistureMap.set(key, theta);
+      if (theta < 0.3) dry++;
+    }
+  }
+  const g = Math.min(1, 0.08 + newDay / 30);
+  if (plantField) for (let i = 0; i < plantInstances.length; i++) plantField.setGrowth(i, g);
+  updatePlantColors();
+
+  if (newDay === 2) vazireSay("Day 2 — plants are sprouting.", "info");
+  if (newDay % 5 === 0 && dry > 0) {
+    vazireSay(`Day ${newDay}: ${dry} cells dry — irrigation needed.`, "warn");
+  }
+  if (newDay === 30) vazireSay("Day 30 — crops maturing.", "plan");
+  if (newDay % 15 === 0) vazireSay(`Day ${newDay} · avg θ ${avgTheta().toFixed(2)}.`, "info");
+}
+
+function startSim(config: Parameters<typeof runSimulation>[0], mask?: boolean[][]) {
+  sim = runSimulation(config, mask);
   buildField(sim);
   moistureMap.clear();
   for (const m of sim.moisture) moistureMap.set(`${m.r},${m.c}`, m.theta);
-  day = 0;
+  cycle = createDayCycle(SECONDS_PER_DAY);
+  cycle.onDay = onSimDay;
   statusEl.textContent =
     `grid ${sim.field.gridRows}×${sim.field.gridCols} · ${config.acres.toFixed(2)} ac · ${sim.plants.length} plant cells`;
 }
 
-// initial sim so page isn't blank
+// ── initial sim ──
 startSim({ acres: 1, crop: "Tomato" });
 vazire = createVazire();
 scene.add(vazire.group);
 vazire.moveTo(0, 0);
 
-createPicker(mapPanel, undefined, async (res) => {
-  statusEl.textContent = `picked ${res.areaAcres.toFixed(2)} ac · fetching terrain…`;
+// ── VAZIRE panel ──
+vazirePanel();
+vazireSay("VALA VAYAL online. I am VAZIRE — your farm's minister.", "praise");
+vazireSay("Choose your land to begin.", "info");
+
+// ── land flow ──
+async function handleLand(poly: Polygon) {
+  vazireSay(`Reading terrain for ${poly.areaAcres.toFixed(2)} ac…`, "info");
+  statusEl.textContent = `land ${poly.areaAcres.toFixed(2)} ac · fetching terrain…`;
   try {
-    const hm = await fetchHeightmap(res.bounds, 16);
+    const hm = await fetchHeightmap(poly.bounds, 16);
+    vazireSay(`Terrain ${hm.minM.toFixed(0)}–${hm.maxM.toFixed(0)} m. Building mesh.`, "info");
     statusEl.textContent = `terrain ${hm.minM.toFixed(0)}–${hm.maxM.toFixed(0)} m · building…`;
 
     if (terrainMesh) {
@@ -204,55 +290,113 @@ createPicker(mapPanel, undefined, async (res) => {
       terrainMesh.geometry.dispose();
       (terrainMesh.material as THREE.Material).dispose();
     }
-    const worldSize = 120;
-    terrainMesh = buildTerrainMesh(hm, worldSize);
+    terrainMesh = buildTerrainMesh(hm, 160);
     scene.add(terrainMesh);
 
-    startSim({
-      acres: Math.max(0.05, res.areaAcres),
-      crop: "Tomato",
-      widthM: res.widthM,
-      heightM: res.heightM,
-      lat: res.center.lat,
-      lon: res.center.lng,
+    vazireSay("Fetching 90 days of weather…", "info");
+    statusEl.textContent = "fetching 90-day weather…";
+    const today = new Date();
+    const end = new Date(today);
+    end.setDate(end.getDate() - 1);
+    const start = new Date(today);
+    start.setDate(start.getDate() - 90);
+    const startStr = start.toISOString().slice(0, 10).replace(/-/g, "");
+    const endStr = end.toISOString().slice(0, 10).replace(/-/g, "");
+    const weather = await fetchWeatherBrowser(poly.center.lat, poly.center.lng, startStr, endStr);
+
+    const plan = advise(poly, weather);
+    vazireSay(`Season: ET₀ ${plan.weather.et0SumMm.toFixed(0)}mm · rain ${plan.weather.rainSumMm.toFixed(0)}mm.`, "info");
+    vazireSay(`Plan ready. Best crop: ${plan.chosenCrop}.`, "plan");
+    vazireSay(
+      `Savings: water −${plan.savings.waterPct.toFixed(0)}% · pesticide −${plan.savings.pesticidePct.toFixed(0)}% · fertilizer −${plan.savings.fertPct.toFixed(0)}%.`,
+      "praise",
+    );
+    statusEl.textContent = `VAZIRE planning · ${plan.chosenCrop} · ${poly.areaAcres.toFixed(2)} ac`;
+
+    const launch = (p: Plan) => {
+      const cfg = {
+        acres: Math.max(0.05, p.land.areaAcres),
+        crop: p.chosenCrop,
+        widthM: p.land.widthM,
+        heightM: p.land.heightM,
+        lat: p.land.lat,
+        lon: p.land.lon,
+      };
+      startSim(cfg, p.mask);
+      vazireSay(`Season begins on ${p.chosenCrop}. Watch the field.`, "done");
+      if (vazire) vazire.moveTo(0, 0);
+      controls.target.set(0, 0, 0);
+      camera.position.set(70, 65, 95);
+      camera.updateProjectionMatrix();
+    };
+
+    showPlanCard(plan, {
+      onAccept: (p) => launch(p),
+      onOverride: (crop) => {
+        vazireSay(`Overriding crop to ${crop}. Re-planning.`, "plan");
+        launch(advise(poly, weather, crop));
+      },
+      onClose: () => {},
     });
-    if (vazire) vazire.moveTo(0, 0);
   } catch (err) {
-    statusEl.textContent = "terrain fetch error: " + (err as Error).message;
+    vazireSay("Something went wrong: " + (err as Error).message, "warn");
+    statusEl.textContent = "error: " + (err as Error).message;
   }
+}
+
+// ── picker (hidden until Dynamic) ──
+const picker = createPicker(mapPanel, undefined, async (poly) => {
+  await handleLand(poly);
+});
+picker.hide();
+
+// ── bottom dock ──
+createDock({
+  onLand: (res: LandResult) => {
+    if (res.polygon) {
+      vazireSay(`Land selected: ${res.kind} · ${res.polygon.areaAcres.toFixed(2)} ac`, "plan");
+      void handleLand(res.polygon);
+    }
+  },
+  onDynamic: () => {
+    picker.show();
+    vazireSay("Show me your land — click at least 3 points, then finalise.", "info");
+    statusEl.textContent = "draw your land on the map · click ≥3 points · ✓ Finalise land";
+  },
+  onFastForward: () => {
+    cycle.fastForward();
+    vazireSay(`Fast-forwarded to day ${cycle.day()}.`, "info");
+  },
+  onTogglePause: () => {
+    cycle.togglePause();
+    vazireSay(cycle.paused ? "Time paused." : "Time resumed.", "info");
+  },
 });
 
+// ── live loop ──
 const clock = new THREE.Clock();
 let t = 0;
-let tickTimer = 0;
-
-function tickDay() {
-  if (!sim) return;
-  day++;
-  for (let r = 0; r < sim.matrix.rows; r++) {
-    for (let c = 0; c < sim.matrix.cols; c++) {
-      if (sim.matrix.data[r]![c] !== 1) continue;
-      const key = `${r},${c}`;
-      const theta = Math.max(0.05, (moistureMap.get(key) ?? 0.3) - 0.008);
-      moistureMap.set(key, theta);
-    }
-  }
-  updatePlantColors();
-  statusEl.textContent =
-    `day ${day} · avg θ ${avgTheta().toFixed(3)} · ${sim.plants.length} plant cells`;
-}
 
 function loop() {
   requestAnimationFrame(loop);
   const dt = clock.getDelta();
   t += dt;
-  tickTimer += dt;
-  if (tickTimer > 1.5) {
-    tickTimer = 0;
-    tickDay();
-  }
+
+  cycle.update(dt);
+  const p = cycle.phase();
+  sky?.update(p);
+
+  if (plantField) plantField.tick(t);
+  if (soilField) soilField.tick(t);
   if (vazire) vazire.update(dt, t);
+
+  clampView();
   controls.update();
+
+  if (sim) {
+    statusEl.textContent = `day ${cycle.day()} · ${phaseToClock(p)} · avg θ ${avgTheta().toFixed(3)} · ${sim.plants.length} plant cells`;
+  }
+
   renderer.render(scene, camera);
 }
 

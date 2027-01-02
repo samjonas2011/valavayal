@@ -55,4 +55,30 @@ describe("matrix", () => {
     expect(new Set(a.map((c) => `${c.r},${c.c}`)).size).toBe(48);
     expect(new Set(b.map((c) => `${c.r},${c.c}`)).size).toBe(48);
   });
+  describe("mask", () => {
+  it("setMask excludes outside cells from plant/buffer/traversal", () => {
+    const m = defaultMatrix(4, 4);
+    const inside = [
+      [true, true, false, false],
+      [true, true, false, false],
+      [true, true, false, false],
+      [true, true, false, false],
+    ];
+    const m2 = setMask(m, inside);
+    expect(plantCells(m2).every((c) => c.c < 2)).toBe(true);
+    expect(bufferCells(m2).every((c) => c.c < 2)).toBe(true);
+    expect(rowMajorOrder(m2).length).toBe(8);
+    expect(snakeOrder(m2).length).toBe(8);
+  });
+
+  it("isInside reflects the mask", () => {
+    const m = defaultMatrix(3, 3);
+    const m2 = setMask(m, [
+      [true, true, true],
+      [true, false, true],
+      [true, true, true],
+    ]);
+    expect(isInside(m2, 1, 1)).toBe(false);
+    expect(isInside(m2, 0, 0)).toBe(true);
+  });
 });

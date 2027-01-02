@@ -1,8 +1,9 @@
 /**
- * Real elevation fetch via Open-Meteo Elevation API.
- * - CORS-enabled, no API key, 90m Copernicus DEM
- * - Up to 100 coordinate pairs per request
- * - We sample an n×n grid over the bounds and batch the queries.
+ * Elevation fetch via Open-Meteo Elevation API (free, CORS-enabled, 90m DEM).
+ * Up to 100 coordinate pairs per request. We sample an n×n grid over the bounds.
+ *
+ * Rate limit: 600 req/min per IP. We chunk 100 points/request and retry on 429
+ * using the Retry-After header, plus a 60s cooldown to avoid hammering.
  */
 
 export type Heightmap = {
@@ -16,11 +17,39 @@ export type Heightmap = {
 const API = "https://api.open-meteo.com/v1/elevation";
 const CHUNK = 100;
 
+let lastRateLimit = 0;
+
+async function fetchElevations(url: string, attempt = 0): Promise<Response> {
+  // cooldown if we recently hit a 429
+  if (Date.now() - lastRateLimit < 60_000) {
+    const waitSec = Math.ceil((60_000 - (Date.now() - lastRateLimit)) / 1000);
+    throw new Error(`Open-Meteo rate limit — wait ${waitSec}s before fetching terrain again`);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (res.status === 429) {
+    lastRateLimit = Date.now();
+    if (attempt < 2) {
+      const retryAfter = Number(res.headers.get("Retry-After") ?? "10");
+      await new Promise((r) => setTimeout(r, Math.max(retryAfter, 5) * 1000));
+      return fetchElevations(url, attempt + 1);
+    }
+  }
+  return res;
+}
+
 export async function fetchHeightmap(
   bounds: { west: number; south: number; east: number; north: number },
   n = 16,
 ): Promise<Heightmap> {
-  // build n×n grid of lat/lng points (row 0 = north edge)
   const lats: number[] = [];
   const lngs: number[] = [];
   for (let j = 0; j < n; j++) {
@@ -41,18 +70,13 @@ export async function fetchHeightmap(
     const lngChunk = lngs.slice(start, end).map((v) => v.toFixed(6)).join(",");
 
     const url = `${API}?latitude=${latChunk}&longitude=${lngChunk}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const res = await fetchElevations(url);
 
-    let res: Response;
-    try {
-      res = await fetch(url, { signal: controller.signal });
-    } finally {
-      clearTimeout(timer);
-    }
     if (!res.ok) {
-      throw new Error(`Open-Meteo elevation HTTP ${res.status}: ${await res.text()}`);
+      const body = await res.text().catch(() => "");
+      throw new Error(`Open-Meteo elevation HTTP ${res.status}: ${body}`);
     }
+
     const json = (await res.json()) as { elevation?: number[] };
     const arr = json.elevation;
     if (!arr || arr.length !== end - start) {

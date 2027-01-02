@@ -1,54 +1,357 @@
-* {
-  margin: 0;
-  box-sizing: border-box;
-}
-html,
-body {
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap");
+
+* { margin: 0; box-sizing: border-box; }
+html, body {
   height: 100%;
   background: #000;
-  color: #f4f6f8;
-  font: 13px Inter, system-ui, sans-serif;
+  color: #e8f2ec;
+  font: 13px "Space Grotesk", system-ui, sans-serif;
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
 }
-#app {
-  position: fixed;
-  inset: 0;
-}
+#app { position: fixed; inset: 0; }
+
+/* ── HUD (top-left) ── */
 #hud {
   position: fixed;
-  left: 18px;
-  top: 16px;
-  z-index: 10;
-  padding: 12px 16px;
-  border-radius: 14px;
-  background: rgba(0, 0, 0, 0.78);
-  border: 1px solid rgba(192, 198, 206, 0.25);
+  left: 16px;
+  top: 14px;
+  z-index: 40;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(4, 12, 8, 0.72);
+  border: 1px solid rgba(34, 197, 94, 0.25);
   backdrop-filter: blur(14px);
-  font-family: "JetBrains Mono", monospace;
+  box-shadow: 0 12px 40px #000a;
 }
 #hud-title {
-  font: 700 13px "Space Grotesk", sans-serif;
-  letter-spacing: 0.3em;
-  background: linear-gradient(90deg, #a9bfde, #c0c6ce, #dde1e7);
+  font: 700 12px "Space Grotesk", sans-serif;
+  letter-spacing: 0.28em;
+  background: linear-gradient(90deg, #fdba74, #22c55e, #86efac);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 #hud-status {
-  margin-top: 6px;
-  font-size: 11px;
-  color: #dde1e7;
-  letter-spacing: 0.06em;
+  margin-top: 4px;
+  font: 11px "JetBrains Mono", monospace;
+  color: #86efac;
+  letter-spacing: 0.04em;
 }
+
+/* ── map panel (satellite) ── */
 #map-panel {
   position: fixed;
-  right: 18px;
-  top: 16px;
-  width: 320px;
-  height: 260px;
-  z-index: 20;
+  right: 16px;
+  top: 14px;
+  width: 360px;
+  height: 280px;
+  z-index: 45;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid rgba(192, 198, 206, 0.3);
-  box-shadow: 0 20px 60px #000c;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  box-shadow: 0 20px 60px #000c, 0 0 30px rgba(34, 197, 94, 0.12);
+  display: none;
 }
+#map-panel .leaflet-container {
+  background: #040a06;
+  font-family: "Space Grotesk", sans-serif;
+}
+#map-panel .leaflet-control-zoom a {
+  background: rgba(4, 12, 8, 0.9) !important;
+  color: #86efac !important;
+  border-color: rgba(34, 197, 94, 0.35) !important;
+}
+
+/* map picker overlays */
+.pk-hint {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(4, 12, 8, 0.85);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  color: #86efac;
+  font: 10px "JetBrains Mono", monospace;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+.pk-readout {
+  position: absolute;
+  top: 42px;
+  left: 10px;
+  z-index: 500;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(4, 12, 8, 0.85);
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  color: #fdba74;
+  font: 10px "JetBrains Mono", monospace;
+  pointer-events: none;
+}
+.pk-finish {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  padding: 9px 18px;
+  border-radius: 10px;
+  border: 1px solid #22c55e;
+  background: linear-gradient(135deg, #14532d, #22c55e);
+  color: #000;
+  font: 700 11px "JetBrains Mono", monospace;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 0 6px 24px rgba(34, 197, 94, 0.45);
+  transition: transform 0.15s, box-shadow 0.2s;
+}
+.pk-finish:hover:not(:disabled) { transform: translateX(-50%) scale(1.04); box-shadow: 0 8px 30px rgba(34, 197, 94, 0.6); }
+.pk-finish:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+
+/* ── bottom docks (hide until hover) ── */
+#dock-root { position: fixed; inset: auto 0 0 0; z-index: 70; pointer-events: none; }
+#dock-root .dock, #dock-root .shape-panel { pointer-events: auto; }
+
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translate(-50%, 100%);
+  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.2, 1);
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px 14px;
+  background: rgba(4, 12, 8, 0.92);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  border-bottom: none;
+  border-radius: 16px 16px 0 0;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 -10px 40px #000a;
+}
+.dock:hover, .dock:focus-within { transform: translate(-50%, 0); }
+/* invisible hover strip so the dock can be summoned */
+.dock::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: -22px;
+  height: 22px;
+}
+
+.dock-btn {
+  padding: 9px 16px;
+  border-radius: 10px;
+  background: #0a1a10;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  color: #cfe8d6;
+  font: 700 11px "JetBrains Mono", monospace;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.dock-btn:hover { border-color: #22c55e; box-shadow: 0 0 16px rgba(34, 197, 94, 0.35); color: #fff; }
+.dock-btn.primary { background: linear-gradient(135deg, #14532d, #22c55e); border-color: #22c55e; color: #000; }
+.dock-btn.ghost { opacity: 0.65; }
+
+/* ── shape panel ── */
+.shape-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  background: rgba(4, 12, 8, 0.94);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  border-radius: 16px;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 20px 60px #000c, 0 0 30px rgba(34, 197, 94, 0.12);
+  min-width: 300px;
+  animation: spIn 0.25s ease-out;
+}
+@keyframes spIn {
+  from { opacity: 0; transform: translate(-50%, 12px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.sp-visual { display: flex; justify-content: center; }
+.sp-fields { display: flex; flex-direction: column; gap: 4px; }
+.sp-label {
+  font: 600 9px "JetBrains Mono", monospace;
+  color: #f97316;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+.sp-input {
+  background: #000a;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  color: #e8f2ec;
+  border-radius: 8px;
+  padding: 9px 10px;
+  font: 12px "JetBrains Mono", monospace;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.sp-input:focus { border-color: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15); }
+.sp-area { font: 11px "JetBrains Mono", monospace; color: #86efac; text-align: right; margin-top: 2px; }
+.sp-actions { display: flex; gap: 8px; }
+
+/* ── VAZIRE plan card ── */
+#plan-card {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(580px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  z-index: 80;
+  border-radius: 16px;
+  background: rgba(4, 12, 8, 0.95);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  box-shadow: 0 30px 90px #000d, 0 0 40px rgba(34, 197, 94, 0.15);
+  backdrop-filter: blur(16px);
+  font-family: "JetBrains Mono", monospace;
+  color: #e8f2ec;
+  animation: pcIn 0.3s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+@keyframes pcIn {
+  from { opacity: 0; transform: translate(-50%, -46%) scale(0.97); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+.pc-head {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 14px 18px; border-bottom: 1px solid rgba(34, 197, 94, 0.2);
+}
+.pc-title {
+  font: 700 12px "Space Grotesk", sans-serif; letter-spacing: 0.28em; color: #86efac;
+}
+.pc-close { background: none; border: none; color: #5a6b5e; cursor: pointer; font-size: 14px; }
+.pc-close:hover { color: #fdba74; }
+.pc-body { padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; }
+.pc-sec {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 6px 0; border-bottom: 1px dashed rgba(34, 197, 94, 0.12);
+}
+.pc-k {
+  font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: #f97316;
+}
+.pc-v { font-size: 11.5px; color: #cfe8d6; line-height: 1.6; }
+.pc-crops { display: flex; flex-wrap: wrap; gap: 6px; }
+.pc-crop {
+  text-align: left; background: #0a1a10; border: 1px solid rgba(34, 197, 94, 0.25);
+  border-radius: 10px; padding: 8px 10px; color: #cfe8d6; cursor: pointer; transition: all 0.2s;
+}
+.pc-crop:hover { border-color: #22c55e; }
+.pc-crop.on { border-color: #22c55e; box-shadow: 0 0 14px rgba(34, 197, 94, 0.3); }
+.pc-crop b { display: block; font-size: 12px; color: #86efac; }
+.pc-crop em { font-style: normal; font-size: 9px; color: #f97316; }
+.pc-crop small { display: block; font-size: 9px; color: #7d8f82; margin-top: 2px; }
+.pc-foot { display: flex; gap: 8px; padding: 14px 18px; border-top: 1px solid rgba(34, 197, 94, 0.2); }
+.pc-btn {
+  flex: 1; padding: 10px; border-radius: 10px; background: #0a1a10;
+  border: 1px solid rgba(34, 197, 94, 0.3); color: #cfe8d6;
+  font: 700 10px "JetBrains Mono", monospace; letter-spacing: 0.14em; cursor: pointer;
+  transition: all 0.2s;
+}
+.pc-btn:hover { border-color: #22c55e; }
+.pc-btn.primary { background: linear-gradient(135deg, #14532d, #22c55e); border-color: #22c55e; color: #000; }
+/* ── VAZIRE panel (right) ── */
+#vazire-panel {
+  position: fixed;
+  right: 16px;
+  top: 306px; /* under the map panel */
+  width: 320px;
+  max-height: 380px;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: rgba(4, 12, 8, 0.86);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  box-shadow: 0 16px 50px #000c, 0 0 24px rgba(34, 197, 94, 0.1);
+  backdrop-filter: blur(16px);
+  overflow: hidden;
+  font-family: "JetBrains Mono", monospace;
+}
+.vz-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(34, 197, 94, 0.22);
+  background: linear-gradient(180deg, rgba(34,197,94,0.08), transparent);
+  position: relative;
+}
+.vz-logo-wrap {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  filter: drop-shadow(0 0 10px rgba(134, 239, 172, 0.5));
+  animation: vzFloat 4s ease-in-out infinite;
+}
+@keyframes vzFloat { 50% { transform: translateY(-3px); } }
+.vz-logo { width: 100%; height: 100%; display: block; }
+.vz-name {
+  font: 700 13px "Space Grotesk", sans-serif;
+  letter-spacing: 0.3em;
+  background: linear-gradient(90deg, #f4faff, #c8d2dc, #86efac);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.vz-role { font-size: 9px; color: #6f7f74; letter-spacing: 0.16em; margin-top: 2px; text-transform: uppercase; }
+.vz-pulse {
+  width: 8px; height: 8px; border-radius: 50%; margin-left: auto;
+  background: #22c55e; box-shadow: 0 0 10px #22c55e;
+  animation: vzPulse 1.6s infinite;
+}
+@keyframes vzPulse { 50% { opacity: 0.35; transform: scale(0.8); } }
+
+.vz-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(34,197,94,0.3) transparent;
+}
+.vz-log::-webkit-scrollbar { width: 6px; }
+.vz-log::-webkit-scrollbar-thumb { background: rgba(34,197,94,0.3); border-radius: 3px; }
+
+.vz-line {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b9c9bf;
+  padding-left: 12px;
+  position: relative;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.35s, transform 0.35s;
+}
+.vz-line::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 6px;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: #22c55e;
+}
+.vz-line.in { opacity: 1; transform: none; }
+.vz-line.vz-plan::before { background: #86efac; }
+.vz-line.vz-plan { color: #cfe8d6; }
+.vz-line.vz-warn::before { background: #f97316; }
+.vz-line.vz-warn { color: #fdba74; }
+.vz-line.vz-done::before { background: #22c55e; }
+.vz-line.vz-done { color: #86efac; }
+.vz-line.vz-praise { color: #f4faff; font-weight: 600; }
+.vz-line.vz-praise::before { background: #f4faff; box-shadow: 0 0 8px #f4faff; }
